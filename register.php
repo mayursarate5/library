@@ -1,0 +1,144 @@
+<?php
+require_once 'auth.php'; // Includes session_start() and config.php
+
+// Redirect if already logged in
+if (isLoggedIn()) {
+    header("location: index.php");
+    exit;
+}
+
+$full_name = $username = $email = $password = $confirm_password = "";
+$full_name_err = $username_err = $email_err = $password_err = $confirm_password_err = "";
+
+// Process form data when submitted
+if ($_SERVER["REQUEST_METHOD"] == "POST") {
+
+    // Validate full name
+    if (empty(trim($_POST["full_name"]))) {
+        $full_name_err = "Please enter your full name.";
+    } else {
+        $full_name = trim($_POST["full_name"]);
+    }
+
+    // Validate username
+    if (empty(trim($_POST["username"]))) {
+        $username_err = "Please enter a username.";
+    } else {
+        $sql = "SELECT id FROM users WHERE username = ?";
+        if ($stmt = $conn->prepare($sql)) {
+            $param_username = trim($_POST["username"]);
+            $stmt->bind_param("s", $param_username);
+            $stmt->execute();
+            $stmt->store_result();
+            if ($stmt->num_rows == 1) {
+                $username_err = "This username is already taken.";
+            } else {
+                $username = trim($_POST["username"]);
+            }
+            $stmt->close();
+        }
+    }
+
+    // Validate email
+    if (empty(trim($_POST["email"]))) {
+        $email_err = "Please enter an email.";
+    } else {
+        $email = trim($_POST["email"]);
+    }
+
+    // Validate password
+    if (empty(trim($_POST["password"]))) {
+        $password_err = "Please enter a password.";
+    } elseif (strlen(trim($_POST["password"])) < 6) {
+        $password_err = "Password must have at least 6 characters.";
+    } else {
+        $password = trim($_POST["password"]);
+    }
+
+    // Validate confirm password
+    if (empty(trim($_POST["confirm_password"]))) {
+        $confirm_password_err = "Please confirm password.";
+    } else {
+        $confirm_password = trim($_POST["confirm_password"]);
+        if ($password != $confirm_password) {
+            $confirm_password_err = "Password did not match.";
+        }
+    }
+
+    // Insert into database if no errors
+    if (empty($full_name_err) && empty($username_err) && empty($email_err) && empty($password_err) && empty($confirm_password_err)) {
+        $sql = "INSERT INTO users (username, full_name, password, email, role, status, created_at) VALUES (?, ?, ?, ?, 'patron', 'active', NOW())";
+
+        if ($stmt = $conn->prepare($sql)) {
+            $hashed_password = password_hash($password, PASSWORD_DEFAULT);
+            $stmt->bind_param("ssss", $username, $full_name, $hashed_password, $email);
+
+            if ($stmt->execute()) {
+                $_SESSION['message'] = "Registration successful! Please login.";
+                $_SESSION['msg_type'] = "success";
+                header("location: login.php");
+                exit;
+            } else {
+                echo "Something went wrong. Please try again later.";
+            }
+            $stmt->close();
+        }
+    }
+    $conn->close();
+}
+?>
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Register - Library System</title>
+    <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+    <div class="container">
+        <h1>Register</h1>
+        <form action="<?php echo htmlspecialchars($_SERVER["PHP_SELF"]); ?>" method="post">
+
+            <div class="form-group <?php echo (!empty($full_name_err)) ? 'has-error' : ''; ?>">
+                <label>Full Name</label>
+                <input type="text" name="full_name" class="form-control" value="<?php echo htmlspecialchars($full_name); ?>">
+                <span class="help-block"><?php echo $full_name_err; ?></span>
+            </div>
+
+            <div class="form-group <?php echo (!empty($username_err)) ? 'has-error' : ''; ?>">
+                <label>Username</label>
+                <input type="text" name="username" class="form-control" value="<?php echo htmlspecialchars($username); ?>">
+                <span class="help-block"><?php echo $username_err; ?></span>
+            </div>
+
+            <div class="form-group <?php echo (!empty($email_err)) ? 'has-error' : ''; ?>">
+                <label>Email</label>
+                <input type="email" name="email" class="form-control" value="<?php echo htmlspecialchars($email); ?>">
+                <span class="help-block"><?php echo $email_err; ?></span>
+            </div>
+
+            <div class="form-group <?php echo (!empty($password_err)) ? 'has-error' : ''; ?>">
+                <label>Password</label>
+                <input type="password" name="password" class="form-control">
+                <span class="help-block"><?php echo $password_err; ?></span>
+            </div>
+
+            <div class="form-group <?php echo (!empty($confirm_password_err)) ? 'has-error' : ''; ?>">
+                <label>Confirm Password</label>
+                <input type="password" name="confirm_password" class="form-control">
+                <span class="help-block"><?php echo $confirm_password_err; ?></span>
+            </div>
+
+            <div class="form-group">
+                <input type="submit" class="btn btn-primary" value="Register">
+            </div>
+
+            <p>Already have an account? <a href="login.php">Login here</a>.</p>
+        </form>
+
+    </div>
+</body>
+</html>
